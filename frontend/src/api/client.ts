@@ -13,7 +13,12 @@ import {
   BotMonitoringStatus,
 } from '../types';
 
-const API_BASE = '/api/v1';
+export function resolveApiBase(envBase?: string): string {
+  const trimmed = envBase?.trim().replace(/\/+$/, '');
+  return trimmed ? `${trimmed}/api/v1` : '/api/v1';
+}
+
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   status: number;
