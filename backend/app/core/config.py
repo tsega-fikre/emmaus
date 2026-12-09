@@ -41,6 +41,28 @@ class Settings(BaseSettings):
     SYNC_DATABASE_URL: str
     TEST_DATABASE_URL: Optional[str] = "sqlite+aiosqlite:///:memory:"
 
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_async_db_url(cls, v: str) -> str:
+        if isinstance(v, str):
+            if v.startswith("postgres://"):
+                return "postgresql+asyncpg://" + v[len("postgres://"):]
+            if v.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + v[len("postgresql://"):]
+        return v
+
+    @field_validator("SYNC_DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_sync_db_url(cls, v: str) -> str:
+        if isinstance(v, str):
+            if v.startswith("postgres://"):
+                return "postgresql+psycopg2://" + v[len("postgres://"):]
+            if v.startswith("postgresql://"):
+                return "postgresql+psycopg2://" + v[len("postgresql://"):]
+            if v.startswith("postgresql+asyncpg://"):
+                return "postgresql+psycopg2://" + v[len("postgresql+asyncpg://"):]
+        return v
+
     # Redis & Celery
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/1"
