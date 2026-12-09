@@ -25,8 +25,36 @@ async def lifespan(app: FastAPI):
         await init_db_data(session)
     logger.info("Seed data verified.")
 
+    # Initialize embedded Telegram bot for webhook mode if token is configured
+    telegram_bot = None
+    if (
+        settings.TELEGRAM_BOT_TOKEN
+        and "placeholder" not in settings.TELEGRAM_BOT_TOKEN.lower()
+    ):
+        try:
+            from bot.app.bot import create_bot_app
+
+            telegram_bot, telegram_dp = create_bot_app()
+            app.state.telegram_bot = telegram_bot
+            app.state.telegram_dp = telegram_dp
+
+            if settings.WEBHOOK_URL and settings.TELEGRAM_WEBHOOK_SECRET:
+                target_url = f"{settings.WEBHOOK_URL.rstrip('/')}{settings.API_V1_STR}/telegram/webhook"
+                info = await telegram_bot.get_webhook_info()
+                if info.url != target_url:
+                    await telegram_bot.set_webhook(
+                        url=target_url,
+                        secret_token=settings.TELEGRAM_WEBHOOK_SECRET,
+                        drop_pending_updates=False,
+                    )
+                    logger.info("Registered Telegram webhook at %s", target_url)
+        except Exception as exc:
+            logger.warning("Telegram webhook initialization skipped: %s", exc)
+
     yield
     logger.info("Shutting down application...")
+    if telegram_bot is not None:
+        await telegram_bot.session.close()
     await engine.dispose()
 
 

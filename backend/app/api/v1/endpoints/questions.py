@@ -140,6 +140,7 @@ async def submit_telegram_question(
         attachment_ref=q_in.attachment_reference,
         topic_hint=q_in.topic_hint,
         primary_department_id=resolved_department_id,
+        telegram_update_id=q_in.telegram_update_id,
     )
     return await get_question_by_id(question.id, sender, db)
 

@@ -275,6 +275,7 @@ class QuestionCreate(BaseModel):
     sender_name: Optional[str] = "ቴሌግራም ተጠቃሚ"
     topic_hint: Optional[str] = None
     primary_department_id: Optional[str] = None
+    telegram_update_id: Optional[int] = None
 
 
 class QuestionClassificationUpdate(BaseModel):
@@ -330,6 +331,7 @@ class QuestionResponse(BaseModel):
     question_text: str
     question_type: str
     attachment_reference: Optional[str] = None
+    telegram_update_id: Optional[int] = None
     primary_department_id: Optional[str] = None
     primary_department_name: Optional[str] = None
     secondary_department_id: Optional[str] = None

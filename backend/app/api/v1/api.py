@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     publications,
     bot_management,
     consent,
+    telegram_webhook,
 )
 
 api_router = APIRouter()
@@ -28,4 +29,5 @@ api_router.include_router(analytics.router, prefix="/analytics", tags=["ስታ�
 api_router.include_router(audit.router, prefix="/audit", tags=["የደህንነት ታሪክ (Audit)"])
 api_router.include_router(bot_management.router, prefix="/bot-management", tags=["የቴሌግራም ቦት አስተዳደር (Telegram Bot Management)"])
 api_router.include_router(consent.router, prefix="/consent", tags=["ፈቃድ (Consent)"])
+api_router.include_router(telegram_webhook.router, prefix="/telegram", tags=["Telegram Webhook"])
 

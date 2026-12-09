@@ -39,6 +39,7 @@ class BackendClient:
         attachment_ref: Optional[str] = None,
         topic_hint: Optional[str] = None,
         auth_token: Optional[str] = None,
+        telegram_update_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         headers = {}
         if auth_token:
@@ -53,6 +54,7 @@ class BackendClient:
             "sender_telegram_id": str(telegram_id),
             "sender_name": sender_name,
             "topic_hint": topic_hint,
+            "telegram_update_id": telegram_update_id,
         }
 
         async with httpx.AsyncClient(timeout=15.0) as client:

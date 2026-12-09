@@ -70,6 +70,7 @@ class Settings(BaseSettings):
 
     # Telegram
     TELEGRAM_BOT_TOKEN: str = "123456789:placeholder_token"
+    WEBHOOK_URL: str = ""
     TELEGRAM_BOT_USERNAME: str = "AmharicExpertBot"
     TELEGRAM_WEBHOOK_URL: Optional[str] = None
     TELEGRAM_WEBHOOK_SECRET: Optional[str] = None

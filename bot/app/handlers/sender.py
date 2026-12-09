@@ -367,7 +367,7 @@ async def callback_back_to_main(callback: CallbackQuery, state: FSMContext):
 
 
 @router.message(QuestionForm.waiting_for_text, F.text)
-async def process_question_text(message: Message, state: FSMContext):
+async def process_question_text(message: Message, state: FSMContext, event_update: Optional[Any] = None):
     lang = get_user_language(message.from_user.id)
 
     # Allow cancellation at text entry step
@@ -405,6 +405,7 @@ async def process_question_text(message: Message, state: FSMContext):
             question_text=question_text,
             question_type="TEXT",
             topic_hint=topic_label,
+            telegram_update_id=getattr(event_update, "update_id", None),
         )
     except Exception:
         result = None
@@ -428,7 +429,7 @@ async def process_question_text(message: Message, state: FSMContext):
 
 
 @router.message(QuestionForm.waiting_for_text, F.voice)
-async def process_question_voice(message: Message, state: FSMContext):
+async def process_question_voice(message: Message, state: FSMContext, event_update: Optional[Any] = None):
     lang = get_user_language(message.from_user.id)
     data = await state.get_data()
     topic_code = data.get("selected_topic")
@@ -451,6 +452,7 @@ async def process_question_voice(message: Message, state: FSMContext):
             question_type="VOICE",
             attachment_ref=message.voice.file_id,
             topic_hint=topic_label,
+            telegram_update_id=getattr(event_update, "update_id", None),
         )
     except Exception:
         result = None

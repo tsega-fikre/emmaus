@@ -5,6 +5,7 @@ from sqlalchemy import (
     String,
     Text,
     Boolean,
+    BigInteger,
     Integer,
     Float,
     DateTime,
@@ -180,6 +181,7 @@ class Question(Base):
     urgency_level = Column(String(32), default="ROUTINE")
     confidentiality_level = Column(String(32), default="NORMAL")
     is_sensitive = Column(Boolean, default=False, nullable=False, server_default="false")
+    telegram_update_id = Column(BigInteger, unique=True, nullable=True, index=True)
     status = Column(String(32), default="NEW", index=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, index=True)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -438,3 +440,13 @@ class ExpertLinkToken(Base):
 
     user = relationship("User", foreign_keys=[user_id])
     creator = relationship("User", foreign_keys=[created_by])
+
+
+class ProcessedTelegramUpdate(Base):
+    __tablename__ = "processed_telegram_updates"
+
+    update_id = Column(BigInteger, primary_key=True, autoincrement=False)
+    status = Column(String(16), nullable=False, default="PROCESSING")
+    processing_token = Column(String(36), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    completed_at = Column(DateTime(timezone=True), nullable=True)

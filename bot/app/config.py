@@ -28,7 +28,7 @@ def _resolve_env_files() -> tuple[str, ...]:
 
 class BotSettings(BaseSettings):
     TELEGRAM_BOT_TOKEN: str = "123456789:placeholder_token"
-    BACKEND_API_URL: str = "http://localhost:8001/api/v1"
+    BACKEND_API_URL: str = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/api/v1"
     POLLING_MODE: bool = True
     WEBHOOK_URL: str = ""
     WEBHOOK_PATH: str = "/webhook"

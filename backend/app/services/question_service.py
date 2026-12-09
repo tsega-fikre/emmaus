@@ -12,6 +12,7 @@ import random
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.models import (
     Question,
@@ -52,6 +53,7 @@ async def create_question(
     attachment_ref: Optional[str] = None,
     topic_hint: Optional[str] = None,
     primary_department_id: Optional[str] = None,
+    telegram_update_id: Optional[int] = None,
 ) -> Question:
     """
     Save a new question. The question enters with status NEW and no
@@ -83,11 +85,23 @@ async def create_question(
         attachment_reference=attachment_ref,
         primary_department_id=primary_department_id,
         status=initial_status,
+        telegram_update_id=telegram_update_id,
         # topic_hint is stored in the audit log for human reference;
         # the question itself carries no auto-assigned properties.
     )
     session.add(question)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        if telegram_update_id is not None:
+            existing_res = await session.execute(
+                select(Question).where(Question.telegram_update_id == telegram_update_id)
+            )
+            existing = existing_res.scalars().first()
+            if existing is not None:
+                return existing
+        raise
 
     audit = AuditLog(
         actor_id=sender_id,
