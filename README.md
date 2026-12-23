@@ -9,6 +9,9 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)](https://docker.com)
 
 ---
+<img width="1528" height="1339" alt="brave_uydbE1gIr5" src="https://github.com/user-attachments/assets/dac2f950-8b1a-48f7-8880-c4880214d156" />
+
+--
 
 ## 1. Overview (አጠቃላይ ገለጻ)
 
