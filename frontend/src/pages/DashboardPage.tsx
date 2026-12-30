@@ -14,6 +14,7 @@ import { AnswerModal } from '../components/AnswerModal';
 import { ReviewModal } from '../components/ReviewModal';
 import { ExpertDetailModal } from '../components/ExpertDetailModal';
 import { UserModal } from '../components/UserModal';
+import { DeactivateUserModal } from '../components/DeactivateUserModal';
 import { BotManagementSection } from '../components/BotManagementSection';
 import { api } from '../api/client';
 import { Question, Department, ExpertProfile, DashboardMetrics, AuditLog, User } from '../types';
@@ -24,6 +25,7 @@ import {
   Search,
   RefreshCw,
   UserPlus,
+  UserX,
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
@@ -62,6 +64,9 @@ export const DashboardPage: React.FC = () => {
   const [isExpertModalOpen, setIsExpertModalOpen] = useState<boolean>(false);
   const [isUserModalOpen, setIsUserModalOpen] = useState<boolean>(false);
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
+  const [userToDeactivate, setUserToDeactivate] = useState<User | null>(null);
+  const [isDeactivatingUser, setIsDeactivatingUser] = useState<boolean>(false);
+  const [deactivateUserError, setDeactivateUserError] = useState<string | null>(null);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [exportingPdf, setExportingPdf] = useState<boolean>(false);
   const [deptFormOpen, setDeptFormOpen] = useState<boolean>(false);
@@ -123,25 +128,38 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  // Delete (deactivate) user — Super Admin only
-  const handleDeleteUser = async (targetUser: User) => {
+  // Open confirmation dialog to deactivate user — Super Admin only
+  const handleRequestDeactivateUser = (targetUser: User) => {
     setUserActionMessage(null);
-    if (!window.confirm(`${t.users.deleteConfirm}\n\n${targetUser.full_name}${targetUser.email ? ` (${targetUser.email})` : ''}`)) {
-      return;
-    }
+    setDeactivateUserError(null);
+    setUserToDeactivate(targetUser);
+  };
+
+  // Deactivate user via existing DELETE /users/{id} soft-deactivation endpoint
+  const handleConfirmDeactivateUser = async () => {
+    if (!userToDeactivate) return;
+    setIsDeactivatingUser(true);
+    setDeactivateUserError(null);
+    setUserActionMessage(null);
+    const targetName = userToDeactivate.full_name;
     try {
-      await api.deleteUser(targetUser.id);
+      await api.deleteUser(userToDeactivate.id);
       const updated = await api.getUsers();
       setUsersList(updated);
+      setUserToDeactivate(null);
       setUserActionMessage({
         type: 'success',
-        text: `${targetUser.full_name} — ${t.users.suspended}`,
+        text: `${targetName} — ${t.users.successDeactivated}`,
       });
     } catch (err: any) {
+      const msg = err.message || t.common.error;
+      setDeactivateUserError(msg);
       setUserActionMessage({
         type: 'error',
-        text: err.message || t.common.error,
+        text: msg,
       });
+    } finally {
+      setIsDeactivatingUser(false);
     }
   };
 
@@ -826,9 +844,10 @@ export const DashboardPage: React.FC = () => {
                 </select>
               </div>
 
-              {/* Users Table */}
+              {/* Users Table (Desktop) & Cards (Mobile) */}
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold">
@@ -854,6 +873,19 @@ export const DashboardPage: React.FC = () => {
                           const roleLabel = t.roleLabels[primaryRole] || primaryRole;
                           const isSuperAdminCaller = hasRole('SUPER_ADMIN');
                           const canManageTargetUser = isSuperAdminCaller || (!['SUPER_ADMIN', 'SUB_ADMIN'].includes(primaryRole));
+                          const isUserDeactivated = !u.is_active && u.account_status === 'DEACTIVATED';
+                          const isUserActive = u.is_active && u.account_status === 'ACTIVE';
+                          const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id && !isUserDeactivated;
+                          const statusBadgeClass = isUserActive
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : isUserDeactivated
+                              ? 'bg-slate-100 text-slate-600'
+                              : 'bg-amber-50 text-amber-700';
+                          const statusLabel = isUserActive
+                            ? t.users.active
+                            : isUserDeactivated
+                              ? t.users.deactivated
+                              : t.users.suspended;
 
                           return (
                             <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
@@ -872,45 +904,47 @@ export const DashboardPage: React.FC = () => {
                                 {primaryDept === '—' ? '—' : getDepartmentName(primaryDept, language)}
                               </td>
                               <td className="py-3 px-4">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  u.is_active && u.account_status === 'ACTIVE'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-red-50 text-red-700'
-                                }`}>
-                                  {u.is_active && u.account_status === 'ACTIVE' ? t.users.active : t.users.suspended}
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${statusBadgeClass}`}>
+                                  {statusLabel}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right space-x-2">
+                              <td className="py-3 px-4 text-right">
                                 {canManageTargetUser ? (
-                                  <>
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                                     <button
+                                      type="button"
                                       onClick={() => {
                                         setUserToEdit(u);
                                         setIsUserModalOpen(true);
                                       }}
-                                      className="text-xs font-bold text-[#183B68] hover:underline"
+                                      className="px-2.5 py-1 rounded-lg text-xs font-bold text-[#183B68] bg-slate-100 hover:bg-slate-200 transition-colors whitespace-nowrap"
                                     >
                                       {t.common.edit}
                                     </button>
                                     {primaryRole !== 'SUPER_ADMIN' && (
                                       <button
+                                        type="button"
                                         onClick={() => handleToggleUserStatus(u)}
-                                        className={`text-xs font-bold ${
-                                          u.is_active ? 'text-amber-600' : 'text-emerald-600'
-                                        } hover:underline ml-2`}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                                          u.is_active
+                                            ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+                                            : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                        }`}
                                       >
                                         {u.is_active ? t.users.suspended : t.users.active}
                                       </button>
                                     )}
-                                    {isSuperAdminCaller && u.id !== user?.id && (
+                                    {canDeactivateUser && (
                                       <button
-                                        onClick={() => handleDeleteUser(u)}
-                                        className="text-xs font-bold text-red-600 hover:underline ml-2"
+                                        type="button"
+                                        onClick={() => handleRequestDeactivateUser(u)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors whitespace-nowrap"
                                       >
-                                        {t.common.delete}
+                                        <UserX className="w-3.5 h-3.5" />
+                                        <span>{t.users.deactivateUser}</span>
                                       </button>
                                     )}
-                                  </>
+                                  </div>
                                 ) : (
                                   <span className="text-[11px] text-slate-400 italic font-mono">—</span>
                                 )}
@@ -921,6 +955,93 @@ export const DashboardPage: React.FC = () => {
                       )}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Mobile Card List */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {filteredUsers.length === 0 ? (
+                    <div className="py-8 px-4 text-center text-xs text-slate-400">
+                      {t.questions.empty}
+                    </div>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const primaryRole = u.roles?.[0]?.role_name || 'QUESTION_SENDER';
+                      const primaryDept = u.roles?.[0]?.department_name || '—';
+                      const roleLabel = t.roleLabels[primaryRole] || primaryRole;
+                      const isSuperAdminCaller = hasRole('SUPER_ADMIN');
+                      const canManageTargetUser = isSuperAdminCaller || (!['SUPER_ADMIN', 'SUB_ADMIN'].includes(primaryRole));
+                      const isUserDeactivated = !u.is_active && u.account_status === 'DEACTIVATED';
+                      const isUserActive = u.is_active && u.account_status === 'ACTIVE';
+                      const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id && !isUserDeactivated;
+                      const statusBadgeClass = isUserActive
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isUserDeactivated
+                          ? 'bg-slate-100 text-slate-600'
+                          : 'bg-amber-50 text-amber-700';
+                      const statusLabel = isUserActive
+                        ? t.users.active
+                        : isUserDeactivated
+                          ? t.users.deactivated
+                          : t.users.suspended;
+
+                      return (
+                        <div key={u.id} className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#183B68] truncate">{u.full_name}</p>
+                              <p className="text-xs text-slate-500 break-all">{u.email || u.telegram_user_id || '—'}</p>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 ${statusBadgeClass}`}>
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#183B68]/10 text-[#183B68]">
+                              {roleLabel}
+                            </span>
+                            <span>{primaryDept === '—' ? '—' : getDepartmentName(primaryDept, language)}</span>
+                          </div>
+                          {canManageTargetUser && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setUserToEdit(u);
+                                  setIsUserModalOpen(true);
+                                }}
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold text-[#183B68] bg-slate-100 hover:bg-slate-200 transition-colors"
+                              >
+                                {t.common.edit}
+                              </button>
+                              {primaryRole !== 'SUPER_ADMIN' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleUserStatus(u)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                                    u.is_active
+                                      ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+                                      : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.is_active ? t.users.suspended : t.users.active}
+                                </button>
+                              )}
+                              {canDeactivateUser && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRequestDeactivateUser(u)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors"
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                  <span>{t.users.deactivateUser}</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             </div>
@@ -1089,6 +1210,20 @@ export const DashboardPage: React.FC = () => {
         }}
         userToEdit={userToEdit}
         departments={departments}
+      />
+
+      <DeactivateUserModal
+        user={userToDeactivate}
+        isOpen={!!userToDeactivate}
+        isSubmitting={isDeactivatingUser}
+        error={deactivateUserError}
+        onCancel={() => {
+          if (!isDeactivatingUser) {
+            setUserToDeactivate(null);
+            setDeactivateUserError(null);
+          }
+        }}
+        onConfirm={handleConfirmDeactivateUser}
       />
     </div>
   );

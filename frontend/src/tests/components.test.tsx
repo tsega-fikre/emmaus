@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Sidebar } from '../components/Sidebar';
 import { Header } from '../components/Header';
@@ -9,6 +9,7 @@ import { HeroBanner } from '../components/HeroBanner';
 import { ActiveExpertsCard } from '../components/ActiveExpertsCard';
 import { ExpertDetailModal } from '../components/ExpertDetailModal';
 import { UserModal } from '../components/UserModal';
+import { DeactivateUserModal } from '../components/DeactivateUserModal';
 import { AuthProvider } from '../contexts/AuthContext';
 import { LanguageProvider, useLanguage } from '../contexts/LanguageContext';
 import { AM } from '../locales/am';
@@ -142,6 +143,74 @@ describe('Three-Language Church Q&A Dashboard UI Components', () => {
     );
     expect(screen.getByText(AM.users.addUser)).toBeDefined();
     expect(screen.getByText(AM.users.fullName)).toBeDefined();
+  });
+
+  it('renders DeactivateUserModal with user identity, warning, error, and callbacks', () => {
+    const targetUser = {
+      id: 'user-target-1',
+      email: 'expert@example.com',
+      full_name: 'አበበ ከበደ',
+      language: 'am',
+      account_status: 'ACTIVE',
+      is_active: true,
+      roles: [{ id: 'ur-1', role_id: 'r-1', role_name: 'EXPERT', department_id: 'd-1', department_name: 'ትምህርተ ሃይማኖት' }],
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+
+    const { rerender } = render(
+      <Wrapper>
+        <DeactivateUserModal
+          user={targetUser}
+          isOpen={false}
+          isSubmitting={false}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      </Wrapper>
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    rerender(
+      <Wrapper>
+        <DeactivateUserModal
+          user={targetUser}
+          isOpen={true}
+          isSubmitting={false}
+          error="Cannot deactivate last active Super Admin"
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      </Wrapper>
+    );
+
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(screen.getByText(AM.users.deactivateTitle)).toBeDefined();
+    expect(screen.getByText('አበበ ከበደ')).toBeDefined();
+    expect(screen.getByText('expert@example.com')).toBeDefined();
+    expect(screen.getByText(AM.users.deactivateWarning)).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe('Cannot deactivate last active Super Admin');
+
+    fireEvent.click(screen.getByRole('button', { name: AM.common.cancel }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: AM.users.deactivateUser }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Wrapper>
+        <DeactivateUserModal
+          user={targetUser}
+          isOpen={true}
+          isSubmitting={true}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      </Wrapper>
+    );
+    const submitBtn = screen.getByRole('button', { name: AM.users.deactivating }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
   });
 
   it('supports three-language internationalization switching across AM, EN, OM', () => {
