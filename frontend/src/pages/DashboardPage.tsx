@@ -143,7 +143,7 @@ export const DashboardPage: React.FC = () => {
     setUserActionMessage(null);
     const targetName = userToDeactivate.full_name;
     try {
-      await api.deleteUser(userToDeactivate.id);
+      await api.permanentlyDeleteUser(userToDeactivate.id);
       const updated = await api.getUsers();
       setUsersList(updated);
       setUserToDeactivate(null);
@@ -875,7 +875,7 @@ export const DashboardPage: React.FC = () => {
                           const canManageTargetUser = isSuperAdminCaller || (!['SUPER_ADMIN', 'SUB_ADMIN'].includes(primaryRole));
                           const isUserDeactivated = !u.is_active && u.account_status === 'DEACTIVATED';
                           const isUserActive = u.is_active && u.account_status === 'ACTIVE';
-                          const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id && !isUserDeactivated;
+                          const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id;
                           const statusBadgeClass = isUserActive
                             ? 'bg-emerald-50 text-emerald-700'
                             : isUserDeactivated
@@ -972,7 +972,7 @@ export const DashboardPage: React.FC = () => {
                       const canManageTargetUser = isSuperAdminCaller || (!['SUPER_ADMIN', 'SUB_ADMIN'].includes(primaryRole));
                       const isUserDeactivated = !u.is_active && u.account_status === 'DEACTIVATED';
                       const isUserActive = u.is_active && u.account_status === 'ACTIVE';
-                      const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id && !isUserDeactivated;
+                      const canDeactivateUser = isSuperAdminCaller && u.id !== user?.id;
                       const statusBadgeClass = isUserActive
                         ? 'bg-emerald-50 text-emerald-700'
                         : isUserDeactivated

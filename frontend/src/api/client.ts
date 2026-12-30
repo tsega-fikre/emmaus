@@ -320,6 +320,17 @@ export const api = {
     });
   },
 
+  async permanentlyDeleteUser(user_id: string): Promise<{
+    user_id: string;
+    outcome: string;
+    historical_records_preserved: number;
+    detail: string;
+  }> {
+    return request(`/users/${user_id}/permanent`, {
+      method: 'DELETE',
+    });
+  },
+
   // Assignments
   async assignExpert(payload: { question_id: string; expert_id: string; assignment_method?: string }) {
     return request<any>('/assignments', {

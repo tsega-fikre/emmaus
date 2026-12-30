@@ -72,6 +72,28 @@ describe('api.deleteUser and response handling', () => {
     }
   });
 
+  it('calls DELETE /users/{id}/permanent for permanent deletion and returns result', async () => {
+    const payload = {
+      user_id: 'user-perm-1',
+      outcome: 'PURGED',
+      historical_records_preserved: 0,
+      detail: 'Deleted',
+    };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const res = await api.permanentlyDeleteUser('user-perm-1');
+    expect(res).toEqual(payload);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/v1/users/user-perm-1/permanent',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+  });
+
   it('throws ApiError with fallback message on non-JSON error response', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response('Internal Server Error', { status: 500 })

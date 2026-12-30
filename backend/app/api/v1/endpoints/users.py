@@ -276,6 +276,7 @@ async def list_users(
             selectinload(User.roles).selectinload(UserRole.department),
         )
         .where(~User.roles.any(UserRole.role.has(Role.role_name == "QUESTION_SENDER")))
+        .where(User.account_status != "DELETED")
         .order_by(desc(User.created_at))
     )
 
