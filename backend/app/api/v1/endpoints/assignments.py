@@ -25,6 +25,10 @@ from app.core.permissions import (
     get_current_active_user,
     require_roles,
     has_department_access,
+    assert_can_view_expert,
+    is_super_admin,
+    is_sub_admin,
+    is_department_head_or_deputy,
 )
 from app.core.config import settings
 from app.services.assignment_service import assignment_service
@@ -57,6 +61,7 @@ async def assign_expert(
         ur.role.role_name == "DEPARTMENT_HEAD" and ur.department_id == question.primary_department_id
         for ur in current_user.roles if ur.role
     )
+    is_delegated_deputy = False
     if not is_super and not is_full_head:
         # Caller is DEPUTY_HEAD for this department
         dept_stmt = select(Department).where(Department.id == question.primary_department_id)
@@ -67,6 +72,32 @@ async def assign_expert(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="የምክትል ኃላፊ የባለሙያ ድልድል ፈቃድ አልተሰጠም (Deputy Head is not authorized to assign experts without delegation)",
             )
+        is_delegated_deputy = True
+
+    # Enforce strict department-level expert visibility on assignment target
+    exp_check_stmt = (
+        select(ExpertProfile)
+        .where(ExpertProfile.id == assign_in.expert_id)
+        .options(selectinload(ExpertProfile.user).selectinload(User.roles))
+    )
+    exp_check_res = await db.execute(exp_check_stmt)
+    target_expert = exp_check_res.scalars().first()
+    if not target_expert:
+        raise HTTPException(status_code=404, detail="የባለሙያ መረጃ አልተገኘም")
+    target_expert_depts = [
+        ur.department_id
+        for ur in (target_expert.user.roles if target_expert.user else [])
+        if ur.department_id
+    ]
+    if is_delegated_deputy:
+        # Explicitly delegated DEPUTY_HEAD may assign only an expert in the question's own department
+        if not question.primary_department_id or question.primary_department_id not in target_expert_depts:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="የሌላ ዘርፍ ባለሙያ መረጃ የማየት ፈቃድ የለዎትም",
+            )
+    else:
+        assert_can_view_expert(current_user, target_expert_depts, target_expert.user_id)
 
     # Eligibility Check
     is_eligible, reason, snapshot = await assignment_service.verify_expert_eligibility(
@@ -201,6 +232,28 @@ async def get_assignments_for_question(
     db: AsyncSession = Depends(get_db),
 ):
     """List all assignment records for a question (most recent first)."""
+    q_stmt = select(Question).where(Question.id == question_id)
+    q_res = await db.execute(q_stmt)
+    question = q_res.scalars().first()
+    if not question:
+        raise HTTPException(status_code=404, detail="ጥያቄው አልተገኘም")
+
+    if not is_super_admin(current_user):
+        if is_department_head_or_deputy(current_user):
+            if not has_department_access(current_user, question.primary_department_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="የሌላ ዘርፍ የድልድል መረጃ የማየት ፈቃድ የለዎትም",
+                )
+        elif not is_sub_admin(current_user):
+            pass  # EXPERT check handled below / preserves existing expert assignment view
+        else:
+            # SUB_ADMIN does not get automatic cross-department expert info via assignments
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="የሌላ ዘርፍ የድልድል መረጃ የማየት ፈቃድ የለዎትም",
+            )
+
     stmt = (
         select(Assignment)
         .where(Assignment.question_id == question_id)
@@ -209,6 +262,17 @@ async def get_assignments_for_question(
     )
     result = await db.execute(stmt)
     assignments = result.scalars().all()
+
+    # For DEPUTY_HEAD / ordinary EXPERT (not SUPER_ADMIN or matching DEPARTMENT_HEAD),
+    # only return assignments that belong to the caller themselves.
+    caller_is_super = is_super_admin(current_user)
+    caller_is_dept_head = any(
+        ur.role.role_name == "DEPARTMENT_HEAD" and ur.department_id == question.primary_department_id
+        for ur in current_user.roles if ur.role
+    )
+    if not caller_is_super and not caller_is_dept_head:
+        my_expert_id = current_user.expert_profile.id if current_user.expert_profile else None
+        assignments = [a for a in assignments if my_expert_id and a.expert_id == my_expert_id]
 
     resp = []
     for a in assignments:

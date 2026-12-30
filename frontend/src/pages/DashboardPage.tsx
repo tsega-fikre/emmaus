@@ -42,6 +42,7 @@ export const DashboardPage: React.FC = () => {
   const [usersList, setUsersList] = useState<User[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [userActionMessage, setUserActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Filters for Questions Tab
   const [searchTerm, setSearchTerm] = useState('');
@@ -106,6 +107,7 @@ export const DashboardPage: React.FC = () => {
 
   // Toggle user active / suspended status
   const handleToggleUserStatus = async (targetUser: User) => {
+    setUserActionMessage(null);
     try {
       const newStatus = targetUser.is_active ? 'SUSPENDED' : 'ACTIVE';
       await api.updateUser(targetUser.id, {
@@ -115,8 +117,31 @@ export const DashboardPage: React.FC = () => {
       // Refresh users list
       const updated = await api.getUsers();
       setUsersList(updated);
+      setUserActionMessage({ type: 'success', text: t.users.successUpdated });
     } catch (err: any) {
-      alert(err.message || t.common.error);
+      setUserActionMessage({ type: 'error', text: err.message || t.common.error });
+    }
+  };
+
+  // Delete (deactivate) user — Super Admin only
+  const handleDeleteUser = async (targetUser: User) => {
+    setUserActionMessage(null);
+    if (!window.confirm(`${t.users.deleteConfirm}\n\n${targetUser.full_name}${targetUser.email ? ` (${targetUser.email})` : ''}`)) {
+      return;
+    }
+    try {
+      await api.deleteUser(targetUser.id);
+      const updated = await api.getUsers();
+      setUsersList(updated);
+      setUserActionMessage({
+        type: 'success',
+        text: `${targetUser.full_name} — ${t.users.suspended}`,
+      });
+    } catch (err: any) {
+      setUserActionMessage({
+        type: 'error',
+        text: err.message || t.common.error,
+      });
     }
   };
 
@@ -755,6 +780,26 @@ export const DashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Users Action Feedback */}
+              {userActionMessage && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-medium border flex items-center justify-between ${
+                    userActionMessage.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-red-50 text-red-700 border-red-200'
+                  }`}
+                >
+                  <span>{userActionMessage.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setUserActionMessage(null)}
+                    className="ml-3 font-bold hover:opacity-75"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
               {/* User Filters */}
               <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[240px]">
@@ -851,10 +896,18 @@ export const DashboardPage: React.FC = () => {
                                       <button
                                         onClick={() => handleToggleUserStatus(u)}
                                         className={`text-xs font-bold ${
-                                          u.is_active ? 'text-red-600' : 'text-emerald-600'
+                                          u.is_active ? 'text-amber-600' : 'text-emerald-600'
                                         } hover:underline ml-2`}
                                       >
                                         {u.is_active ? t.users.suspended : t.users.active}
+                                      </button>
+                                    )}
+                                    {isSuperAdminCaller && u.id !== user?.id && (
+                                      <button
+                                        onClick={() => handleDeleteUser(u)}
+                                        className="text-xs font-bold text-red-600 hover:underline ml-2"
+                                      >
+                                        {t.common.delete}
                                       </button>
                                     )}
                                   </>

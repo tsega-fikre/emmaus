@@ -112,6 +112,32 @@ def is_sub_admin(user: User) -> bool:
     return any(ur.role.role_name in ["SUPER_ADMIN", "SUB_ADMIN"] for ur in user.roles if ur.role)
 
 
+def is_department_head(user: User) -> bool:
+    """Returns True strictly when the user holds the DEPARTMENT_HEAD role (not DEPUTY_HEAD)."""
+    return any(
+        ur.role.role_name == "DEPARTMENT_HEAD"
+        for ur in user.roles
+        if ur.role
+    )
+
+
+def get_department_head_dept_ids(user: User) -> List[str]:
+    """Returns department IDs where the user is explicitly a DEPARTMENT_HEAD."""
+    return [
+        ur.department_id
+        for ur in user.roles
+        if ur.role and ur.role.role_name == "DEPARTMENT_HEAD" and ur.department_id
+    ]
+
+
+def is_department_head_or_deputy(user: User) -> bool:
+    return any(
+        ur.role.role_name in ["DEPARTMENT_HEAD", "DEPUTY_HEAD"]
+        for ur in user.roles
+        if ur.role
+    )
+
+
 def has_department_access(user: User, department_id: Optional[str]) -> bool:
     """Verifies if user has authority over a specific department."""
     if is_super_admin(user) or is_sub_admin(user):
@@ -121,3 +147,49 @@ def has_department_access(user: User, department_id: Optional[str]) -> bool:
     user_depts = get_user_department_ids(user)
     return department_id in user_depts
 
+
+def can_view_expert_departments(
+    user: User,
+    expert_department_ids: List[str],
+    expert_user_id: Optional[str] = None,
+) -> bool:
+    """Strict department-level visibility check for an expert or user record.
+
+    - SUPER_ADMIN: unconditional access to all experts across all departments.
+    - Self: an expert can view their own profile.
+    - DEPARTMENT_HEAD (strictly excluding SUB_ADMIN and DEPUTY_HEAD unless
+      they also hold an explicit DEPARTMENT_HEAD role):
+        * If the expert has NO specific department assigned (empty list,
+          i.e., "All Departments" / department_id IS NULL), visible to all
+          authorized DEPARTMENT_HEAD accounts.
+        * If the expert is assigned to one or more specific departments,
+          visible ONLY when the caller's DEPARTMENT_HEAD department(s)
+          intersect with the expert's assigned department(s).
+    - All other users (including SUB_ADMIN without matching DEPARTMENT_HEAD,
+      DEPUTY_HEAD, ordinary EXPERT viewing another expert, and QUESTION_SENDER):
+      denied.
+    """
+    if is_super_admin(user):
+        return True
+    if expert_user_id and user.id == expert_user_id:
+        return True
+    if is_department_head(user):
+        if not expert_department_ids:
+            # All Departments expert (no specific department assigned)
+            return True
+        head_depts = set(get_department_head_dept_ids(user))
+        return bool(head_depts & set(expert_department_ids))
+    return False
+
+
+def assert_can_view_expert(
+    user: User,
+    expert_department_ids: List[str],
+    expert_user_id: Optional[str] = None,
+) -> None:
+    """Raises HTTP 403 if the caller is not permitted to view the expert."""
+    if not can_view_expert_departments(user, expert_department_ids, expert_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="የሌላ ዘርፍ ባለሙያ መረጃ የማየት ፈቃድ የለዎትም",
+        )

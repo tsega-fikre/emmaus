@@ -1,0 +1,9 @@
+# Normalize line endings across platforms without rewriting the repo history.
+* text=auto eol=lf
+
+# Ensure shell scripts always use LF line endings.
+*.sh text eol=lf
+
+# Binary assets
+*.png binary
+*.ttf binary

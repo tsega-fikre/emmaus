@@ -40,6 +40,12 @@ from app.core.permissions import (
     get_current_user,
     is_super_admin,
     is_sub_admin,
+    is_department_head,
+    get_department_head_dept_ids,
+    is_department_head_or_deputy,
+    get_user_department_ids,
+    can_view_expert_departments,
+    assert_can_view_expert,
 )
 from app.services.expert_service import expert_service
 
@@ -89,6 +95,33 @@ async def _lock_active_super_admins(db: AsyncSession) -> list[str]:
     return list(result.scalars().all())
 
 
+
+
+def _get_role_dept_ids(user: Optional[User]) -> list[str]:
+    if not user or not user.roles:
+        return []
+    return [ur.department_id for ur in user.roles if ur.department_id]
+
+
+async def _assert_expert_visible_by_id(
+    db: AsyncSession,
+    current_user: User,
+    expert_id: str,
+) -> ExpertProfile:
+    stmt = (
+        select(ExpertProfile)
+        .where(ExpertProfile.id == expert_id)
+        .options(selectinload(ExpertProfile.user).selectinload(User.roles))
+    )
+    res = await db.execute(stmt)
+    expert = res.scalars().first()
+    if not expert:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="ባለሙያው አልተገኘም (Expert not found)",
+        )
+    assert_can_view_expert(current_user, _get_role_dept_ids(expert.user), expert.user_id)
+    return expert
 
 
 router = APIRouter()
@@ -253,8 +286,12 @@ async def list_users(
     result = await db.execute(stmt)
     users = result.scalars().all()
 
+    caller_is_super = is_super_admin(current_user)
     resp = []
     for u in users:
+        if not caller_is_super:
+            if not can_view_expert_departments(current_user, _get_role_dept_ids(u), u.id):
+                continue
         roles_data = []
         for ur in u.roles:
             if ur.role:
@@ -401,10 +438,18 @@ async def list_experts(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    caller_is_super = is_super_admin(current_user)
+    if department_id and not caller_is_super:
+        if not is_department_head(current_user) or department_id not in get_department_head_dept_ids(current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="የሌላ ዘርፍ ባለሙያዎችን የማየት ፈቃድ የለዎትም",
+            )
+
     stmt = (
         select(ExpertProfile)
         .options(
-            selectinload(ExpertProfile.user),
+            selectinload(ExpertProfile.user).selectinload(User.roles).selectinload(UserRole.department),
             selectinload(ExpertProfile.specializations).selectinload(ExpertSpecialization.specialization),
         )
         .order_by(desc(ExpertProfile.created_at))
@@ -431,6 +476,12 @@ async def list_experts(
 
     resp = []
     for p in profiles:
+        exp_dept_ids = _get_role_dept_ids(p.user)
+        if not can_view_expert_departments(current_user, exp_dept_ids, p.user_id):
+            continue
+        if department_id and department_id not in exp_dept_ids:
+            continue
+
         specs = []
         for s in p.specializations:
             specs.append({
@@ -465,11 +516,19 @@ async def list_experts_workload_summary(
     current_user: User = Depends(require_roles(["SUPER_ADMIN", "SUB_ADMIN", "DEPARTMENT_HEAD"])),
     db: AsyncSession = Depends(get_db),
 ):
-    """Returns workload, utilization, and capacity status for all experts."""
+    """Returns workload, utilization, and capacity status for visible experts."""
+    caller_is_super = is_super_admin(current_user)
+    if department_id and not caller_is_super:
+        if not is_department_head(current_user) or department_id not in get_department_head_dept_ids(current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="የሌላ ዘርፍ ባለሙያዎችን የማየት ፈቃድ የለዎትም",
+            )
+
     stmt = (
         select(ExpertProfile)
         .options(
-            selectinload(ExpertProfile.user),
+            selectinload(ExpertProfile.user).selectinload(User.roles),
             selectinload(ExpertProfile.specializations),
         )
     )
@@ -478,8 +537,11 @@ async def list_experts_workload_summary(
 
     summaries = []
     for exp in experts:
+        exp_dept_ids = _get_role_dept_ids(exp.user)
+        if not can_view_expert_departments(current_user, exp_dept_ids, exp.user_id):
+            continue
         metrics = await expert_service.get_expert_workload_metrics(db, exp)
-        if department_id and metrics["department_id"] != department_id:
+        if department_id and department_id not in exp_dept_ids:
             continue
         summaries.append(ExpertWorkloadResponse(**metrics))
     return summaries
@@ -491,6 +553,7 @@ async def get_expert_detail(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     expert = await expert_service.get_expert_or_404(db, expert_id)
     metrics = await expert_service.get_expert_workload_metrics(db, expert)
 
@@ -547,6 +610,7 @@ async def update_expert_profile(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     expert = await expert_service.update_expert_profile(db, expert_id, update_in, current_user)
     specs = [
         {
@@ -580,6 +644,7 @@ async def verify_expert(
     db: AsyncSession = Depends(get_db),
 ):
     """Verify or reject expert profile by Super Admin or Department Head."""
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     expert = await expert_service.verify_expert(
         db, expert_id, verify_in.verification_status, current_user, verify_in.notes
     )
@@ -615,6 +680,7 @@ async def update_expert_availability(
     db: AsyncSession = Depends(get_db),
 ):
     """Quick toggle availability status."""
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     expert = await expert_service.toggle_availability(db, expert_id, status_str, current_user)
     specs = [
         {
@@ -646,6 +712,7 @@ async def get_expert_workload(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     expert = await expert_service.get_expert_or_404(db, expert_id)
     metrics = await expert_service.get_expert_workload_metrics(db, expert)
     return ExpertWorkloadResponse(**metrics)
@@ -658,6 +725,7 @@ async def add_expert_schedule(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     schedule = await expert_service.add_schedule(db, expert_id, schedule_in)
     return ExpertAvailabilityScheduleResponse(
         id=schedule.id,
@@ -678,6 +746,7 @@ async def delete_expert_schedule(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _assert_expert_visible_by_id(db, current_user, expert_id)
     await expert_service.delete_schedule(db, expert_id, schedule_id)
     return {"status": "success", "message": "የጊዜ ሠሌዳው ተሰርዟል (Schedule removed successfully)"}
 
@@ -689,6 +758,10 @@ async def assign_expert_specializations(
     current_user: User = Depends(require_roles(["SUPER_ADMIN", "SUB_ADMIN", "DEPARTMENT_HEAD"])),
     db: AsyncSession = Depends(get_db),
 ):
+    # Narrow exception: SUB_ADMIN may manage specializations without gaining
+    # general cross-department expert list/detail/workload/answer visibility.
+    if not is_sub_admin(current_user):
+        await _assert_expert_visible_by_id(db, current_user, expert_id)
     specs = await expert_service.assign_specializations(
         db, expert_id, assign_in.specialization_ids, current_user
     )
@@ -702,6 +775,10 @@ async def delete_expert_specialization(
     current_user: User = Depends(require_roles(["SUPER_ADMIN", "SUB_ADMIN", "DEPARTMENT_HEAD"])),
     db: AsyncSession = Depends(get_db),
 ):
+    # Narrow exception: SUB_ADMIN may remove specializations without gaining
+    # general cross-department expert list/detail/workload/answer visibility.
+    if not is_sub_admin(current_user):
+        await _assert_expert_visible_by_id(db, current_user, expert_id)
     await expert_service.delete_specialization(db, expert_id, spec_id)
     return {"status": "success", "message": "የሙያ ዘርፉ ተሰርዟል (Specialization removed)"}
 
@@ -731,6 +808,10 @@ async def get_user_by_id(
     # Accounts with QUESTION_SENDER role are not accessible via dashboard user-management
     if any(ur.role.role_name == "QUESTION_SENDER" for ur in u.roles if ur.role):
         raise HTTPException(status_code=404, detail="ተጠቃሚው አልተገኘም")
+
+    # Enforce strict department-level visibility for all non-SUPER_ADMIN callers
+    if not is_super_admin(current_user):
+        assert_can_view_expert(current_user, _get_role_dept_ids(u), u.id)
 
     roles_data = []
     for ur in u.roles:
@@ -933,6 +1014,14 @@ async def update_user(
             removed_role_names.append(name)
             roles_changed = True
 
+        # Update department_id for retained roles when department_ids is explicitly provided
+        if u_in.department_ids is not None:
+            for name in existing_names & requested_names:
+                existing_ur = existing_by_name[name]
+                if existing_ur.department_id != dept_id:
+                    existing_ur.department_id = dept_id
+                    roles_changed = True
+
         # Roles to add
         for r_name in requested_names - existing_names:
             r_stmt = select(Role).where(Role.role_name == r_name)
@@ -1090,7 +1179,7 @@ _LINK_TOKEN_TTL_HOURS = 24
 @router.post("/experts/{expert_id}/generate-link-token")
 async def generate_expert_link_token(
     expert_id: str,
-    current_user: User = Depends(require_roles("SUPER_ADMIN", "SUB_ADMIN")),
+    current_user: User = Depends(require_roles("SUPER_ADMIN")),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -1102,7 +1191,7 @@ async def generate_expert_link_token(
     It is NEVER logged in audit_logs in plain text; only a masked prefix is stored.
 
     Security:
-    - Only SUPER_ADMIN or SUB_ADMIN may call this endpoint.
+    - Only SUPER_ADMIN may call this endpoint.
     - Each call invalidates any unexpired tokens for the same expert (one active
       token at a time — prevents token accumulation).
     - The expert's existing telegram_user_id must be NULL; already-linked accounts

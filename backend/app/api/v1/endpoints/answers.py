@@ -19,7 +19,14 @@ from app.models.models import (
     Assignment,
 )
 from app.schemas.schemas import AnswerCreate, AnswerResponse, AnswerDeliveryRequest, AnswerDeliveryResponse
-from app.core.permissions import get_current_active_user, require_roles, has_department_access
+from app.core.permissions import (
+    get_current_active_user,
+    require_roles,
+    has_department_access,
+    is_super_admin,
+    is_department_head,
+    get_department_head_dept_ids,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +223,37 @@ async def get_answers_for_question(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    q_stmt = select(Question).where(Question.id == question_id)
+    q_res = await db.execute(q_stmt)
+    question = q_res.scalars().first()
+    if not question:
+        raise HTTPException(status_code=404, detail="ጥያቄው አልተገኘም")
+
+    # Enforce strict authorization: SUPER_ADMIN, matching DEPARTMENT_HEAD, or assigned EXPERT
+    authorized = False
+    if is_super_admin(current_user):
+        authorized = True
+    elif (
+        is_department_head(current_user)
+        and question.primary_department_id in get_department_head_dept_ids(current_user)
+    ):
+        authorized = True
+    elif current_user.expert_profile:
+        a_check = await db.execute(
+            select(Assignment.id).where(
+                Assignment.question_id == question_id,
+                Assignment.expert_id == current_user.expert_profile.id,
+            )
+        )
+        if a_check.scalars().first():
+            authorized = True
+
+    if not authorized:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="የዚህን ጥያቄ መልስና የባለሙያ መረጃ የማየት ፈቃድ የለዎትም",
+        )
+
     stmt = (
         select(Answer)
         .where(Answer.question_id == question_id)
@@ -293,6 +331,11 @@ async def deliver_answer_to_sender(
         )
 
     question = answer.question
+    if not question or not has_department_access(current_user, question.primary_department_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="በዚህ ዘርፍ መልስ የማድረስ ፈቃድ የለዎትም",
+        )
     sender = question.sender if question else None
 
     if not sender or not sender.telegram_user_id:

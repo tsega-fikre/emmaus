@@ -224,15 +224,23 @@ async def get_question_by_ticket_number(
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
             user_id = payload.get("sub")
-            if not user_id:
+            token_version = payload.get("ver")
+            if not user_id or type(token_version) is not int or token_version < 1:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
         user_stmt = select(User).options(selectinload(User.roles).selectinload(UserRole.role)).where(User.id == user_id)
         user_res = await db.execute(user_stmt)
         user = user_res.scalars().first()
-        if not user or not user.is_active:
+        if (
+            not user
+            or not user.is_active
+            or user.account_status != "ACTIVE"
+            or token_version != user.auth_version
+        ):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
 
         user_roles = [ur.role.role_name for ur in user.roles if ur.role]
