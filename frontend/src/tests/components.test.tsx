@@ -195,8 +195,11 @@ describe('Three-Language Church Q&A Dashboard UI Components', () => {
     fireEvent.click(screen.getByRole('button', { name: AM.common.cancel }));
     expect(onCancel).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: AM.users.deactivateUser }));
+    fireEvent.click(screen.getByRole('button', { name: AM.users.confirmDeactivate }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(2);
 
     rerender(
       <Wrapper>

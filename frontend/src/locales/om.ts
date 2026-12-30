@@ -255,6 +255,7 @@ export const OM: TranslationType = {
     successUpdated: "Odeeffannoon fayyadamaa milkaa’inaan fooyya’eera!",
     deleteConfirm: "Dhuguma fayyadamaa kana haquu barbaadduu?",
     deactivateUser: "Fayyadamaa Cufi",
+    confirmDeactivate: "Eeyyee, Cufi",
     deactivateTitle: "Cufinsa Herrega Fayyadamaa Mirkaneessi",
     deactivateWarning: "Kuni herrega fayyadamaa ni cufa; seeshiniiwwan seenaa jiranis battalumatti ni haqa. Gaaffilee, deebiiwwanii fi galmeewwan ooditii darban ni eegamu.",
     deactivating: "Cufaa Jira...",

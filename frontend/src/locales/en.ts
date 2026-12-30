@@ -255,6 +255,7 @@ export const EN: TranslationType = {
     successUpdated: "User updated successfully!",
     deleteConfirm: "Are you sure you want to delete this user?",
     deactivateUser: "Deactivate User",
+    confirmDeactivate: "Yes, Deactivate",
     deactivateTitle: "Confirm User Deactivation",
     deactivateWarning: "This will deactivate the user's account and immediately invalidate all active login tokens. Historical questions, answers, and audit logs will be preserved.",
     deactivating: "Deactivating...",

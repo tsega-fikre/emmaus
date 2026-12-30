@@ -253,6 +253,7 @@ export const AM = {
     successUpdated: "የተጠቃሚው መረጃ በተሳካ ሁኔታ ተሻሽሏል!",
     deleteConfirm: "እርግጠኛ ነዎት ይህን ተጠቃሚ መሰረዝ ይፈልጋሉ?",
     deactivateUser: "ተጠቃሚ አቦዝን",
+    confirmDeactivate: "አዎ፣ አቦዝን",
     deactivateTitle: "የተጠቃሚ መለያ ማቦዘንን ያረጋግጡ",
     deactivateWarning: "ይህ የተጠቃሚውን መለያ ያቦዝናል እንዲሁም ሁሉንም ንቁ የመግቢያ ቶከኖች ወዲያውኑ ያቋርጣል። ያለፉ ጥያቄዎች፣ መልሶች እና የኦዲት መዝገቦች ይጠበቃሉ።",
     deactivating: "በማቦዘን ላይ...",
