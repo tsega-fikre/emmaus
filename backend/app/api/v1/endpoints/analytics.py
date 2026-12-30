@@ -53,16 +53,25 @@ async def get_dashboard_metrics(
     completed_res = await db.execute(base_q.where(Question.status.in_(["COMPLETED"])))
     completed = completed_res.scalar() or 0
 
-    # Total verified experts (strictly scoped: only SUPER_ADMIN sees all)
+    # Total verified experts (strictly scoped: only SUPER_ADMIN sees all; exclude deleted users)
     if is_super:
         exp_res = await db.execute(
-            select(func.count(ExpertProfile.id)).where(ExpertProfile.verification_status == "VERIFIED")
+            select(func.count(ExpertProfile.id))
+            .join(User, ExpertProfile.user_id == User.id)
+            .where(
+                ExpertProfile.verification_status == "VERIFIED",
+                User.account_status != "DELETED",
+            )
         )
         total_experts = exp_res.scalar() or 0
     else:
         exp_stmt = (
             select(ExpertProfile)
-            .where(ExpertProfile.verification_status == "VERIFIED")
+            .join(User, ExpertProfile.user_id == User.id)
+            .where(
+                ExpertProfile.verification_status == "VERIFIED",
+                User.account_status != "DELETED",
+            )
             .options(selectinload(ExpertProfile.user).selectinload(User.roles))
         )
         exp_profiles = (await db.execute(exp_stmt)).scalars().all()

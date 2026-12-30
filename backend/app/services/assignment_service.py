@@ -38,11 +38,21 @@ class AssignmentService:
             return False, "ጥያቄው አልተገኘም", {}
 
         # Fetch expert profile with relations
-        exp_stmt = select(ExpertProfile).where(ExpertProfile.id == expert_id)
+        exp_stmt = (
+            select(ExpertProfile)
+            .where(ExpertProfile.id == expert_id)
+            .options(selectinload(ExpertProfile.user))
+        )
         exp_res = await session.execute(exp_stmt)
         expert = exp_res.scalars().first()
         if not expert:
             return False, "የባለሙያ መረጃ አልተገኘም", {}
+
+        # 0. Underlying user account must exist and be active (blocks deleted/deactivated accounts)
+        if not expert.user or not expert.user.is_active or expert.user.account_status != "ACTIVE":
+            return False, "የባለሙያው መለያ ንቁ አይደለም ወይም ተሰርዟል", {
+                "account_status": expert.user.account_status if expert.user else None,
+            }
 
         # 1. Verification status
         if expert.verification_status != "VERIFIED":

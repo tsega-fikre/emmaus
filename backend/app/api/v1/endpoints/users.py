@@ -449,6 +449,8 @@ async def list_experts(
 
     stmt = (
         select(ExpertProfile)
+        .join(User, ExpertProfile.user_id == User.id)
+        .where(User.account_status != "DELETED")
         .options(
             selectinload(ExpertProfile.user).selectinload(User.roles).selectinload(UserRole.department),
             selectinload(ExpertProfile.specializations).selectinload(ExpertSpecialization.specialization),
@@ -528,6 +530,8 @@ async def list_experts_workload_summary(
 
     stmt = (
         select(ExpertProfile)
+        .join(User, ExpertProfile.user_id == User.id)
+        .where(User.account_status != "DELETED")
         .options(
             selectinload(ExpertProfile.user).selectinload(User.roles),
             selectinload(ExpertProfile.specializations),

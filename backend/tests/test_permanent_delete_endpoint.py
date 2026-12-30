@@ -257,6 +257,47 @@ async def test_permanent_delete_with_history_anonymizes_hides_from_list_and_bloc
     assert exp_user_id not in listed_ids
     assert sa.id in listed_ids
 
+    # Hidden from Experts directory, department expert list, and workload summary
+    experts_resp = await client.get(f"{settings.API_V1_STR}/users/experts", headers=_auth_header(sa))
+    assert experts_resp.status_code == 200
+    assert exp_user_id not in {e["user_id"] for e in experts_resp.json()}
+
+    dept_experts_resp = await client.get(
+        f"{settings.API_V1_STR}/users/experts?department_id={dept.id}",
+        headers=_auth_header(sa),
+    )
+    assert dept_experts_resp.status_code == 200
+    assert exp_user_id not in {e["user_id"] for e in dept_experts_resp.json()}
+
+    workload_resp = await client.get(
+        f"{settings.API_V1_STR}/users/experts/workload-summary",
+        headers=_auth_header(sa),
+    )
+    assert workload_resp.status_code == 200
+    assert exp_profile.id not in {e["expert_id"] for e in workload_resp.json()}
+
+    # Cannot be selected for a new assignment
+    q2 = Question(
+        ticket_number="EMM-PERM-002",
+        sender_id=sender.id,
+        question_text="New question",
+        primary_department_id=dept.id,
+        status="WAITING_EXPERT",
+    )
+    db_session.add(q2)
+    await db_session.commit()
+    assign_resp = await client.post(
+        f"{settings.API_V1_STR}/assignments",
+        json={"question_id": q2.id, "expert_id": exp_profile.id},
+        headers=_auth_header(sa),
+    )
+    assert assign_resp.status_code in (400, 403)
+
+    # Excluded from dashboard verified experts count
+    metrics_resp = await client.get(f"{settings.API_V1_STR}/analytics/dashboard", headers=_auth_header(sa))
+    assert metrics_resp.status_code == 200
+    assert metrics_resp.json()["total_experts"] == 0
+
     # Historical records intact
     assert (await db_session.execute(select(Question).where(Question.id == q_id))).scalars().first() is not None
     assert (await db_session.execute(select(Assignment).where(Assignment.id == a_id))).scalars().first() is not None
